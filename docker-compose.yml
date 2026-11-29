@@ -1,0 +1,183 @@
+# =============================================================================
+# huolingWMS 微服务 Docker 编排
+# 技术栈：Java 8 / Spring Boot 2.3.5 / Spring Cloud Alibaba (Nacos) / Vue 2
+#
+# 启动顺序（依赖关系自动处理）：
+#   mysql -> redis -> nacos -> gateway / system / busin / xxljob -> web
+#
+# 用法：
+#   docker compose up -d --build
+#   docker compose logs -f
+#   docker compose down
+# =============================================================================
+
+name: huolingwms
+
+services:
+  # ---------- 基础设施 ----------
+  mysql:
+    image: mysql:8.0
+    container_name: huolingwms-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_HOST: '%'
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --explicit_defaults_for_timestamp=true
+      - --lower_case_table_names=1
+      - --max_allowed_packet=128M
+      - --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - huolingwms-mysql-data:/var/lib/mysql
+      # 首次启动自动导入 3 个库（nacos / 业务 / xxl-job）
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:5.0
+    container_name: huolingwms-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------- 微服务 ----------
+  nacos:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        MODULE: base-cloud-module/base-cloud-nacos
+        JAR_NAME: base-cloud-nacos
+    image: huolingwms-nacos
+    container_name: huolingwms-nacos
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8848:8848"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        MODULE: base-cloud-module/base-cloud-gateway
+        JAR_NAME: base-cloud-gateway
+        NACOS_ADDR: nacos:8848
+    image: huolingwms-gateway
+    container_name: huolingwms-gateway
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_started
+    ports:
+      - "9999:9999"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+
+  system:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        MODULE: base-cloud-module/base-cloud-system-start
+        JAR_NAME: base-cloud-system-start
+        NACOS_ADDR: nacos:8848
+    image: huolingwms-system
+    container_name: huolingwms-system
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_started
+    ports:
+      - "7001:7001"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+
+  busin:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        MODULE: base-cloud-module/base-cloud-busin
+        JAR_NAME: base-cloud-busin
+        NACOS_ADDR: nacos:8848
+    image: huolingwms-busin
+    container_name: huolingwms-busin
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_started
+    ports:
+      - "7003:7003"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+
+  xxljob:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        MODULE: base-cloud-module/base-cloud-xxljob
+        JAR_NAME: base-cloud-xxljob
+    image: huolingwms-xxljob
+    container_name: huolingwms-xxljob
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "9080:9080"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+
+  # ---------- Web 前端 ----------
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    image: huolingwms-web
+    container_name: huolingwms-web
+    restart: always
+    depends_on:
+      - gateway
+    ports:
+      - "8088:80"
+
+volumes:
+  huolingwms-mysql-data:

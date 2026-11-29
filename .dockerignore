@@ -1,0 +1,21 @@
+# 版本控制与临时目录
+.git
+.db-extract
+.db-extract-nacos
+.db-extract-old
+velocity.log
+
+# 前端依赖与构建产物
+**/node_modules
+**/dist
+**/target
+
+# 数据库备份与生成的大体积 SQL（构建镜像不需要）
+docker/mysql/init
+*.nb3
+
+# IDE 与系统文件
+.idea
+*.iml
+.DS_Store
+Thumbs.db
