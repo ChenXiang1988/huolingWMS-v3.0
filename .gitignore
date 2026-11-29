@@ -23,3 +23,6 @@ logs/
 .env.*.local
 *.bak
 *.orig
+
+# readme
+README_EN.md
