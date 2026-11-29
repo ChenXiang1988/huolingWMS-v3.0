@@ -1,0 +1,25 @@
+# Shell/redirect artifacts
+$null
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Build output
+target/
+build/
+dist/
+out/
+node_modules/
+unpackage/
+
+# Logs and local overrides
+*.log
+logs/
+.env.local
+.env.*.local
+*.bak
+*.orig
